@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Release Stream & Sharer</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-database animate-pulse"></i>
+                </div>
+                <div class="logo-text">
+                    <h1>BigQuery</h1>
+                    <span class="sub-logo">Release Stream &amp; Tweet Composer</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <span id="last-updated-text" class="status-pill"><i class="fa-solid fa-clock"></i> Checking feed...</span>
+                <button id="btn-refresh" class="btn-refresh" title="Refresh feed data">
+                    <i id="refresh-icon" class="fa-solid fa-arrows-rotate"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Workspace Grid -->
+        <div class="main-grid">
+            <!-- Left Side: Controls & Feed -->
+            <section class="feed-section">
+                <!-- Filters Bar -->
+                <div class="filters-container">
+                    <span class="filter-label"><i class="fa-solid fa-sliders"></i> Filter type:</span>
+                    <div class="filter-tabs">
+                        <button class="filter-tab active" data-type="all">All</button>
+                        <button class="filter-tab" data-type="Feature"><span class="badge feature-dot"></span>Features</button>
+                        <button class="filter-tab" data-type="Announcement"><span class="badge announce-dot"></span>Announcements</button>
+                        <button class="filter-tab" data-type="Issue"><span class="badge issue-dot"></span>Issues</button>
+                        <button class="filter-tab" data-type="Deprecation"><span class="badge deprecation-dot"></span>Deprecations</button>
+                    </div>
+                </div>
+
+                <!-- Release Notes Container -->
+                <div id="releases-container" class="releases-container">
+                    <!-- Loading Skeletons will go here -->
+                    <div class="skeleton-loader">
+                        <div class="skeleton-card"></div>
+                        <div class="skeleton-card"></div>
+                        <div class="skeleton-card"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Side: Tweet Composer (Sticky) -->
+            <aside class="composer-section">
+                <div class="composer-sticky-wrapper">
+                    <!-- Placeholder State -->
+                    <div id="composer-placeholder" class="composer-card placeholder-state">
+                        <div class="placeholder-icon">
+                            <i class="fa-brands fa-x-twitter"></i>
+                        </div>
+                        <h3>Compose &amp; Share</h3>
+                        <p>Select any specific update card on the left to customize a tweet draft and instantly share it with your followers.</p>
+                    </div>
+
+                    <!-- Composer Form State -->
+                    <div id="composer-active" class="composer-card active-state hidden">
+                        <div class="composer-card-header">
+                            <span class="composer-tag"><i class="fa-brands fa-x-twitter"></i> Tweet Preview</span>
+                            <button id="btn-deselect" class="btn-close" title="Deselect update"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        
+                        <!-- Mock Tweet Visualizer -->
+                        <div class="mock-tweet">
+                            <div class="tweet-user-row">
+                                <div class="tweet-avatar">
+                                    <i class="fa-solid fa-circle-nodes"></i>
+                                </div>
+                                <div class="tweet-user-info">
+                                    <span class="user-display-name">Cloud Explorer <i class="fa-solid fa-circle-check verification-badge"></i></span>
+                                    <span class="user-handle">@cloud_updates</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Editable Tweet Content -->
+                            <div class="tweet-editable-area">
+                                <textarea id="tweet-textarea" rows="5" maxlength="280" placeholder="What's happening?"></textarea>
+                            </div>
+                            
+                            <!-- Embedded Card Link Mock -->
+                            <div class="tweet-link-card">
+                                <div class="link-card-image">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                </div>
+                                <div class="link-card-body">
+                                    <span class="link-card-domain">docs.cloud.google.com</span>
+                                    <h4 id="link-card-title" class="link-card-title">BigQuery Release Notes</h4>
+                                    <span id="link-card-url" class="link-card-url">...</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Tweet footer controls -->
+                            <div class="tweet-footer">
+                                <div class="tweet-char-counter">
+                                    <div class="progress-ring-container">
+                                        <svg class="progress-ring" width="24" height="24">
+                                            <circle class="progress-ring__circle-bg" stroke="#2f3336" stroke-width="2" fill="transparent" r="9" cx="12" cy="12"/>
+                                            <circle id="char-progress" class="progress-ring__circle" stroke="#1d9bf0" stroke-width="2.5" fill="transparent" r="9" cx="12" cy="12"/>
+                                        </svg>
+                                        <span id="char-count-text">280</span>
+                                    </div>
+                                </div>
+                                <button id="btn-send-tweet" class="btn-tweet">
+                                    <i class="fa-brands fa-x-twitter"></i> Post Update
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Frontend logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let releaseData = [];
+            let activeFilter = 'all';
+            let selectedUpdate = null;
+
+            // DOM Elements
+            const container = document.getElementById('releases-container');
+            const btnRefresh = document.getElementById('btn-refresh');
+            const refreshIcon = document.getElementById('refresh-icon');
+            const lastUpdatedText = document.getElementById('last-updated-text');
+            const filterTabs = document.querySelectorAll('.filter-tab');
+            
+            // Composer DOM Elements
+            const composerPlaceholder = document.getElementById('composer-placeholder');
+            const composerActive = document.getElementById('composer-active');
+            const tweetTextarea = document.getElementById('tweet-textarea');
+            const linkCardTitle = document.getElementById('link-card-title');
+            const linkCardUrl = document.getElementById('link-card-url');
+            const btnDeselect = document.getElementById('btn-deselect');
+            const btnSendTweet = document.getElementById('btn-send-tweet');
+            const charProgress = document.getElementById('char-progress');
+            const charCountText = document.getElementById('char-count-text');
+
+            // Progress Ring calculation
+            const radius = 9;
+            const circumference = 2 * Math.PI * radius;
+            charProgress.style.strokeDasharray = `${circumference} ${circumference}`;
+            charProgress.style.strokeDashoffset = circumference;
+
+            function setCharProgress(percent) {
+                const offset = circumference - (percent / 100 * circumference);
+                charProgress.style.strokeDashoffset = offset;
+            }
+
+            // Fetch Feed Data
+            async function loadReleases() {
+                try {
+                    // Set loading state
+                    refreshIcon.classList.add('fa-spin');
+                    container.innerHTML = `
+                        <div class="skeleton-loader">
+                            <div class="skeleton-card"></div>
+                            <div class="skeleton-card"></div>
+                            <div class="skeleton-card"></div>
+                        </div>
+                    `;
+
+                    const response = await fetch('/api/releases');
+                    const json = await response.json();
+                    
+                    if (json.status === 'success') {
+                        releaseData = json.data;
+                        renderReleases();
+                        
+                        const now = new Date();
+                        lastUpdatedText.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> Updated at ${now.toLocaleTimeString()}`;
+                    } else {
+                        container.innerHTML = `
+                            <div class="error-state">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                                <h3>Failed to load release notes</h3>
+                                <p>${json.message || 'Unknown error occurred.'}</p>
+                            </div>
+                        `;
+                    }
+                } catch (error) {
+                    container.innerHTML = `
+                        <div class="error-state">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <h3>Network error</h3>
+                            <p>${error.message}</p>
+                        </div>
+                    `;
+                } finally {
+                    refreshIcon.classList.remove('fa-spin');
+                }
+            }
+
+            // Render Releases list
+            function renderReleases() {
+                container.innerHTML = '';
+                
+                if (releaseData.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <i class="fa-solid fa-folder-open"></i>
+                            <h3>No updates found</h3>
+                        </div>
+                    `;
+                    return;
+                }
+
+                let matchesFound = 0;
+
+                releaseData.forEach(entry => {
+                    // Filter items inside this entry
+                    const filteredItems = entry.items.filter(item => {
+                        if (activeFilter === 'all') return true;
+                        return item.type.toLowerCase() === activeFilter.toLowerCase();
+                    });
+
+                    if (filteredItems.length === 0) return;
+                    matchesFound += filteredItems.length;
+
+                    // Group items by date
+                    const dateGroup = document.createElement('div');
+                    dateGroup.className = 'date-group';
+                    
+                    const dateHeader = document.createElement('div');
+                    dateHeader.className = 'date-header';
+                    dateHeader.innerHTML = `
+                        <div class="date-badge"><i class="fa-regular fa-calendar"></i> ${entry.date}</div>
+                        <a href="${entry.link}" target="_blank" class="date-link" title="Open official release documentation"><i class="fa-solid fa-up-right-from-square"></i></a>
+                    `;
+                    dateGroup.appendChild(dateHeader);
+
+                    filteredItems.forEach(item => {
+                        const itemCard = document.createElement('div');
+                        itemCard.className = `update-card ${item.type.toLowerCase()}`;
+                        if (selectedUpdate && selectedUpdate.id === `${entry.date}-${item.plain_text.substring(0, 20)}`) {
+                            itemCard.classList.add('selected');
+                        }
+
+                        // Determine label badge
+                        let typeIcon = 'fa-gear';
+                        if (item.type === 'Feature') typeIcon = 'fa-star';
+                        if (item.type === 'Announcement') typeIcon = 'fa-bullhorn';
+                        if (item.type === 'Issue') typeIcon = 'fa-circle-exclamation';
+                        if (item.type === 'Deprecation') typeIcon = 'fa-trash-can';
+
+                        itemCard.innerHTML = `
+                            <div class="card-meta">
+                                <span class="type-pill pill-${item.type.toLowerCase()}">
+                                    <i class="fa-solid ${typeIcon}"></i> ${item.type}
+                                </span>
+                            </div>
+                            <div class="card-content">
+                                ${item.html}
+                            </div>
+                            <div class="card-actions">
+                                <button class="btn-select-share">
+                                    <i class="fa-brands fa-x-twitter"></i> Share Update
+                                </button>
+                            </div>
+                        `;
+
+                        // Select click handler
+                        const selectHandler = (e) => {
+                            // Don't select if they clicked an anchor link inside the card content
+                            if (e.target.tagName === 'A') return;
+
+                            // Update active selected card styles
+                            document.querySelectorAll('.update-card').forEach(c => c.classList.remove('selected'));
+                            itemCard.classList.add('selected');
+
+                            // Open in Composer
+                            setupComposer(entry, item);
+                        };
+
+                        itemCard.addEventListener('click', selectHandler);
+                        dateGroup.appendChild(itemCard);
+                    });
+
+                    container.appendChild(dateGroup);
+                });
+
+                if (matchesFound === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <i class="fa-solid fa-filter"></i>
+                            <h3>No updates matching "${activeFilter}" filter</h3>
+                        </div>
+                    `;
+                }
+            }
+
+            // Setup Composer details
+            function setupComposer(entry, item) {
+                selectedUpdate = {
+                    id: `${entry.date}-${item.plain_text.substring(0, 20)}`,
+                    entry: entry,
+                    item: item
+                };
+
+                // Show composer details
+                composerPlaceholder.classList.add('hidden');
+                composerActive.classList.remove('hidden');
+
+                // Generate pre-populated tweet draft
+                // Format text with a nice template
+                const header = `BigQuery ${item.type} (${entry.date}): `;
+                const link = entry.link;
+                const maxAvailable = 280 - header.length - link.length - 4; // safety margins
+                
+                let textBody = item.plain_text;
+                if (textBody.length > maxAvailable) {
+                    textBody = textBody.substring(0, maxAvailable - 3) + '...';
+                }
+
+                tweetTextarea.value = `${header}${textBody}\n\n${link}`;
+                
+                // Set card preview info
+                linkCardTitle.innerText = `BigQuery Release notes - ${entry.date}`;
+                linkCardUrl.innerText = link;
+
+                updateCharCount();
+            }
+
+            // Handle Character Counters
+            function updateCharCount() {
+                const len = tweetTextarea.value.length;
+                charCountText.innerText = 280 - len;
+                
+                const percent = Math.min((len / 280) * 100, 100);
+                setCharProgress(percent);
+
+                if (len >= 280) {
+                    charProgress.style.stroke = '#f4212e'; // Red
+                    charCountText.style.color = '#f4212e';
+                } else if (len >= 250) {
+                    charProgress.style.stroke = '#ffd400'; // Yellow
+                    charCountText.style.color = '#ffd400';
+                } else {
+                    charProgress.style.stroke = '#1d9bf0'; // X Blue
+                    charCountText.style.color = '#8899a6';
+                }
+            }
+
+            // Unselect update
+            function deselect() {
+                selectedUpdate = null;
+                document.querySelectorAll('.update-card').forEach(c => c.classList.remove('selected'));
+                composerActive.classList.add('hidden');
+                composerPlaceholder.classList.remove('hidden');
+            }
+
+            // Textarea input event
+            tweetTextarea.addEventListener('input', updateCharCount);
+
+            // Filter Click handlers
+            filterTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    filterTabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    activeFilter = tab.getAttribute('data-type');
+                    renderReleases();
+                });
+            });
+
+            // Close composer
+            btnDeselect.addEventListener('click', deselect);
+
+            // Refresh button
+            btnRefresh.addEventListener('click', loadReleases);
+
+            // Post Tweet action
+            btnSendTweet.addEventListener('click', () => {
+                const tweetText = tweetTextarea.value;
+                const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+                window.open(twitterUrl, '_blank');
+            });
+
+            // Init Load
+            loadReleases();
+        });
+    </script>
+</body>
+</html>

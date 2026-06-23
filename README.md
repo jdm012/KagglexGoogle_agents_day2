@@ -8,8 +8,12 @@ This project was built as part of the **Kaggle & Google 5 Days of AI Agents** pr
 
 * **Live Feed Parsing**: Fetches the latest release notes directly from the official Google Cloud feed.
 * **Structured Data**: Splits release entries into individual update items categorized by type (e.g., Features, Deprecations, Bug Fixes).
-* **Modern Web Interface**: A clean, responsive UI to browse, filter, and read release notes.
-* **JSON API Endpoint**: Exposes a structured API endpoint for integration with other tools (like Slack bots, Discord webhooks, or dashboards).
+* **Search & Filters**: Real-time keyword search bar and type-based filter tabs to find specific updates instantly.
+* **Copy & Share Utilities**: Quick "Copy" buttons on each update card alongside a "Share Update" button that pre-populates drafts in the Tweet Composer.
+* **Filter-Aware CSV Export**: Export structured release notes to a CSV file dynamically based on your active search and category filters.
+* **Dark/Light Theme**: A simple header toggle to swap color schemes dynamically, with selections persisted in `localStorage`.
+* **Responsive Layout**: Fluid layout rules and CSS media queries that stack panels gracefully on tablet and mobile viewports.
+* **JSON API Endpoint**: Exposes a structured API endpoint for integrations (like slack bots, teams webhooks, or third-party dashboards).
 
 ## 🛠️ Project Structure
 

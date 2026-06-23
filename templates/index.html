@@ -28,6 +28,13 @@
             </div>
             <div class="header-actions">
                 <span id="last-updated-text" class="status-pill"><i class="fa-solid fa-clock"></i> Checking feed...</span>
+                <button id="btn-theme-toggle" class="btn-theme" title="Toggle Light/Dark Theme">
+                    <i id="theme-icon" class="fa-solid fa-sun"></i>
+                </button>
+                <button id="btn-export-csv" class="btn-export" title="Export releases to CSV">
+                    <i class="fa-solid fa-file-csv"></i>
+                    <span>Export CSV</span>
+                </button>
                 <button id="btn-refresh" class="btn-refresh" title="Refresh feed data">
                     <i id="refresh-icon" class="fa-solid fa-arrows-rotate"></i>
                     <span>Refresh</span>
@@ -142,6 +149,9 @@
             // DOM Elements
             const container = document.getElementById('releases-container');
             const btnRefresh = document.getElementById('btn-refresh');
+            const btnExportCsv = document.getElementById('btn-export-csv');
+            const btnThemeToggle = document.getElementById('btn-theme-toggle');
+            const themeIcon = document.getElementById('theme-icon');
             const refreshIcon = document.getElementById('refresh-icon');
             const lastUpdatedText = document.getElementById('last-updated-text');
             const filterTabs = document.querySelectorAll('.filter-tab');
@@ -274,16 +284,35 @@
                                 ${item.html}
                             </div>
                             <div class="card-actions">
+                                <button class="btn-copy-clipboard" title="Copy text to clipboard">
+                                    <i class="fa-regular fa-copy"></i> Copy
+                                </button>
                                 <button class="btn-select-share">
                                     <i class="fa-brands fa-x-twitter"></i> Share Update
                                 </button>
                             </div>
                         `;
 
+                        // Add event listener to copy button inside this card
+                        const btnCopy = itemCard.querySelector('.btn-copy-clipboard');
+                        btnCopy.addEventListener('click', (e) => {
+                            e.stopPropagation(); // prevent card selection
+                            navigator.clipboard.writeText(item.plain_text).then(() => {
+                                btnCopy.classList.add('copied');
+                                btnCopy.innerHTML = `<i class="fa-solid fa-check"></i> Copied`;
+                                setTimeout(() => {
+                                    btnCopy.classList.remove('copied');
+                                    btnCopy.innerHTML = `<i class="fa-regular fa-copy"></i> Copy`;
+                                }, 2000);
+                            }).catch(err => {
+                                console.error('Could not copy text: ', err);
+                            });
+                        });
+
                         // Select click handler
                         const selectHandler = (e) => {
-                            // Don't select if they clicked an anchor link inside the card content
-                            if (e.target.tagName === 'A') return;
+                            // Don't select if they clicked an anchor link, copy button, or share button specifically
+                            if (e.target.tagName === 'A' || e.target.closest('.btn-copy-clipboard')) return;
 
                             // Update active selected card styles
                             document.querySelectorAll('.update-card').forEach(c => c.classList.remove('selected'));
@@ -383,11 +412,87 @@
                 });
             });
 
+            // Export CSV helper
+            function exportToCSV() {
+                if (!releaseData || releaseData.length === 0) {
+                    alert("No data available to export.");
+                    return;
+                }
+
+                // CSV headers
+                let csvRows = ['Date,Updated,Link,Type,Description'];
+
+                releaseData.forEach(entry => {
+                    entry.items.forEach(item => {
+                        // Helper to escape values containing commas, quotes or newlines
+                        const escapeCsv = (val) => {
+                            if (val === null || val === undefined) return '';
+                            let formatted = val.toString().replace(/"/g, '""');
+                            if (formatted.includes(',') || formatted.includes('\n') || formatted.includes('\r') || formatted.includes('"')) {
+                                formatted = `"${formatted}"`;
+                            }
+                            return formatted;
+                        };
+
+                        const dateVal = escapeCsv(entry.date);
+                        const updatedVal = escapeCsv(entry.updated);
+                        const linkVal = escapeCsv(entry.link);
+                        const typeVal = escapeCsv(item.type);
+                        const textVal = escapeCsv(item.plain_text);
+
+                        csvRows.push(`${dateVal},${updatedVal},${linkVal},${typeVal},${textVal}`);
+                    });
+                });
+
+                const csvString = csvRows.join('\n');
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                
+                const link = document.createElement("a");
+                link.setAttribute("href", url);
+                link.setAttribute("download", `bigquery_releases_${new Date().toISOString().split('T')[0]}.csv`);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            }
+
+            // Theme toggle logic
+            function toggleTheme() {
+                const root = document.documentElement;
+                if (root.classList.contains('light-theme')) {
+                    root.classList.remove('light-theme');
+                    themeIcon.className = 'fa-solid fa-sun';
+                    localStorage.setItem('theme', 'dark');
+                } else {
+                    root.classList.add('light-theme');
+                    themeIcon.className = 'fa-solid fa-moon';
+                    localStorage.setItem('theme', 'light');
+                }
+            }
+
+            // Init theme from localStorage
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'light') {
+                document.documentElement.classList.add('light-theme');
+                themeIcon.className = 'fa-solid fa-moon';
+            } else {
+                document.documentElement.classList.remove('light-theme');
+                themeIcon.className = 'fa-solid fa-sun';
+            }
+
             // Close composer
             btnDeselect.addEventListener('click', deselect);
 
             // Refresh button
             btnRefresh.addEventListener('click', loadReleases);
+
+            // Export CSV button
+            btnExportCsv.addEventListener('click', exportToCSV);
+
+            // Theme toggle button
+            btnThemeToggle.addEventListener('click', toggleTheme);
 
             // Post Tweet action
             btnSendTweet.addEventListener('click', () => {

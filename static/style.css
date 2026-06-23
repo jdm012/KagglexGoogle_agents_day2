@@ -199,12 +199,19 @@ body {
 .filters-container {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 16px;
     background: var(--bg-card);
     padding: 12px 20px;
     border-radius: 14px;
     border: 1px solid var(--border-color);
     overflow-x: auto;
+}
+
+.filter-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
 }
 
 .filter-label {
@@ -855,4 +862,88 @@ body {
 :root.light-theme .progress-ring__circle-bg {
     stroke: #e2e8f0;
 }
+
+/* Search Box Styling */
+.search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: rgba(30, 41, 59, 0.4);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0 10px;
+    height: 34px;
+    width: 250px;
+    transition: var(--transition-fast);
+}
+
+.search-box:focus-within {
+    border-color: var(--primary);
+    background: rgba(30, 41, 59, 0.6);
+}
+
+.search-icon {
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-right: 8px;
+}
+
+.search-box input {
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 13px;
+    outline: none;
+    width: 100%;
+}
+
+.btn-clear-search {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 4px;
+    display: flex;
+    align-items: center;
+}
+
+.btn-clear-search:hover {
+    color: var(--text-primary);
+}
+
+/* Mobile Stacked Reflow Media Query */
+@media (max-width: 900px) {
+    .main-grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+    
+    .composer-sticky-wrapper {
+        position: relative;
+        top: 0;
+    }
+    
+    .filters-container {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    
+    .filter-controls-left {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    
+    .filter-tabs {
+        flex-wrap: wrap;
+    }
+    
+    .search-box {
+        width: 100%;
+    }
+}
+
 

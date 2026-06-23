@@ -48,13 +48,20 @@
             <section class="feed-section">
                 <!-- Filters Bar -->
                 <div class="filters-container">
-                    <span class="filter-label"><i class="fa-solid fa-sliders"></i> Filter type:</span>
-                    <div class="filter-tabs">
-                        <button class="filter-tab active" data-type="all">All</button>
-                        <button class="filter-tab" data-type="Feature"><span class="badge feature-dot"></span>Features</button>
-                        <button class="filter-tab" data-type="Announcement"><span class="badge announce-dot"></span>Announcements</button>
-                        <button class="filter-tab" data-type="Issue"><span class="badge issue-dot"></span>Issues</button>
-                        <button class="filter-tab" data-type="Deprecation"><span class="badge deprecation-dot"></span>Deprecations</button>
+                    <div class="filter-controls-left">
+                        <span class="filter-label"><i class="fa-solid fa-sliders"></i> Filter type:</span>
+                        <div class="filter-tabs">
+                            <button class="filter-tab active" data-type="all">All</button>
+                            <button class="filter-tab" data-type="Feature"><span class="badge feature-dot"></span>Features</button>
+                            <button class="filter-tab" data-type="Announcement"><span class="badge announce-dot"></span>Announcements</button>
+                            <button class="filter-tab" data-type="Issue"><span class="badge issue-dot"></span>Issues</button>
+                            <button class="filter-tab" data-type="Deprecation"><span class="badge deprecation-dot"></span>Deprecations</button>
+                        </div>
+                    </div>
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="search-input" placeholder="Search updates...">
+                        <button id="btn-clear-search" class="btn-clear-search hidden"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </div>
 
@@ -155,6 +162,8 @@
             const refreshIcon = document.getElementById('refresh-icon');
             const lastUpdatedText = document.getElementById('last-updated-text');
             const filterTabs = document.querySelectorAll('.filter-tab');
+            const searchInput = document.getElementById('search-input');
+            const btnClearSearch = document.getElementById('btn-clear-search');
             
             // Composer DOM Elements
             const composerPlaceholder = document.getElementById('composer-placeholder');
@@ -238,11 +247,23 @@
 
                 let matchesFound = 0;
 
+                // Filter items inside this entry based on filter tabs and search query
+                const query = searchInput.value.toLowerCase().trim();
+                if (query) {
+                    btnClearSearch.classList.remove('hidden');
+                } else {
+                    btnClearSearch.classList.add('hidden');
+                }
+
                 releaseData.forEach(entry => {
-                    // Filter items inside this entry
+
                     const filteredItems = entry.items.filter(item => {
-                        if (activeFilter === 'all') return true;
-                        return item.type.toLowerCase() === activeFilter.toLowerCase();
+                        const matchesType = activeFilter === 'all' || item.type.toLowerCase() === activeFilter.toLowerCase();
+                        const matchesSearch = !query || 
+                                              item.plain_text.toLowerCase().includes(query) || 
+                                              entry.date.toLowerCase().includes(query) || 
+                                              item.type.toLowerCase().includes(query);
+                        return matchesType && matchesSearch;
                     });
 
                     if (filteredItems.length === 0) return;
@@ -333,9 +354,14 @@
                     container.innerHTML = `
                         <div class="empty-state">
                             <i class="fa-solid fa-filter"></i>
-                            <h3>No updates matching "${activeFilter}" filter</h3>
+                            <h3>No updates matching your criteria</h3>
+                            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">Try typing a different keyword or reset filters.</p>
+                            <button id="btn-reset-filters" class="btn-export" style="font-size: 12px; padding: 8px 14px;">
+                                <i class="fa-solid fa-arrows-rotate"></i> Reset Filters &amp; Search
+                            </button>
                         </div>
                     `;
+                    document.getElementById('btn-reset-filters').addEventListener('click', resetFiltersAndSearch);
                 }
             }
 
@@ -412,18 +438,28 @@
                 });
             });
 
-            // Export CSV helper
+            // Export CSV helper (Filter-aware)
             function exportToCSV() {
                 if (!releaseData || releaseData.length === 0) {
                     alert("No data available to export.");
                     return;
                 }
 
-                // CSV headers
+                const query = searchInput.value.toLowerCase().trim();
                 let csvRows = ['Date,Updated,Link,Type,Description'];
+                let recordsExported = 0;
 
                 releaseData.forEach(entry => {
-                    entry.items.forEach(item => {
+                    const filteredItems = entry.items.filter(item => {
+                        const matchesType = activeFilter === 'all' || item.type.toLowerCase() === activeFilter.toLowerCase();
+                        const matchesSearch = !query || 
+                                              item.plain_text.toLowerCase().includes(query) || 
+                                              entry.date.toLowerCase().includes(query) || 
+                                              item.type.toLowerCase().includes(query);
+                        return matchesType && matchesSearch;
+                    });
+
+                    filteredItems.forEach(item => {
                         // Helper to escape values containing commas, quotes or newlines
                         const escapeCsv = (val) => {
                             if (val === null || val === undefined) return '';
@@ -441,8 +477,14 @@
                         const textVal = escapeCsv(item.plain_text);
 
                         csvRows.push(`${dateVal},${updatedVal},${linkVal},${typeVal},${textVal}`);
+                        recordsExported++;
                     });
                 });
+
+                if (recordsExported === 0) {
+                    alert("No filtered data matches the current criteria to export.");
+                    return;
+                }
 
                 const csvString = csvRows.join('\n');
                 const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
@@ -482,6 +524,21 @@
                 themeIcon.className = 'fa-solid fa-sun';
             }
 
+            // Reset all searches and category filters
+            function resetFiltersAndSearch() {
+                searchInput.value = '';
+                btnClearSearch.classList.add('hidden');
+                activeFilter = 'all';
+                filterTabs.forEach(t => {
+                    if (t.getAttribute('data-type') === 'all') {
+                        t.classList.add('active');
+                    } else {
+                        t.classList.remove('active');
+                    }
+                });
+                renderReleases();
+            }
+
             // Close composer
             btnDeselect.addEventListener('click', deselect);
 
@@ -493,6 +550,17 @@
 
             // Theme toggle button
             btnThemeToggle.addEventListener('click', toggleTheme);
+
+            // Search typing real-time filtering
+            searchInput.addEventListener('input', () => {
+                renderReleases();
+            });
+
+            // Clear search keyword button
+            btnClearSearch.addEventListener('click', () => {
+                searchInput.value = '';
+                renderReleases();
+            });
 
             // Post Tweet action
             btnSendTweet.addEventListener('click', () => {

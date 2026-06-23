@@ -1,6 +1,8 @@
 # BigQuery Release Notes Viewer
 
-A Flask-based web application that fetches, parses, and visualizes the official Google Cloud BigQuery Release Notes XML feed. It converts the raw Atom feed into a clean, modern interactive dashboard and exposes a structured JSON API.
+This project is a Flask-based web application that fetches, parses, and visualizes the official Google Cloud BigQuery Release Notes XML feed. It converts the raw Atom feed into a clean, modern interactive dashboard and exposes a structured JSON API.
+
+This project was built as part of the **Kaggle & Google 5 Days of AI Agents** program.
 
 ## 🚀 Features
 
